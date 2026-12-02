@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Balloon Lift Lab</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17233c;
+      --muted: #64728a;
+      --blue: #4268ef;
+      --line: #e4e9f2;
+      --panel: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 28px 18px 36px;
+      color: var(--ink);
+      background: #f3f6fc;
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    button { font: inherit; }
+
+    .app { width: min(1190px, 100%); margin: 0 auto; }
+    .heading { margin: 0 0 20px; }
+    .eyebrow {
+      margin: 0 0 5px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.04em; }
+    .subtitle { margin: 5px 0 0; color: var(--muted); }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .stat {
+      min-height: 76px;
+      padding: 13px 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: 0 4px 14px #26385a08;
+    }
+    .stat-label { display: block; color: var(--muted); font-size: 12px; font-weight: 650; }
+    .stat-value { display: block; margin-top: 2px; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+    .stat-value small { color: var(--muted); font-size: 13px; font-weight: 650; letter-spacing: 0; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 14px;
+      align-items: stretch;
+    }
+    .game-frame, .controls {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 10px 32px #26385a0d;
+    }
+    .game-frame { min-width: 0; }
+    canvas { display: block; width: 100%; height: auto; aspect-ratio: 960 / 560; }
+
+    .controls { padding: 20px; }
+    .controls h2 { margin: 0 0 4px; font-size: 17px; }
+    .help { margin: 0 0 17px; color: var(--muted); font-size: 13px; }
+    .object-list { display: grid; gap: 8px; margin-bottom: 19px; }
+    .object-choice {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: var(--ink);
+      background: white;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color .15s, background .15s, transform .15s;
+    }
+    .object-choice:hover { transform: translateY(-1px); border-color: #9eafff; }
+    .object-choice[aria-pressed="true"] { border-color: var(--blue); background: #f1f4ff; }
+    .object-choice:disabled { cursor: default; opacity: .58; }
+    .choice-name { font-weight: 700; }
+    .choice-state { color: var(--muted); font-size: 12px; }
+
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .action {
+      min-height: 43px;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 10px;
+      color: white;
+      background: var(--blue);
+      font-weight: 750;
+      cursor: pointer;
+      transition: filter .15s, transform .15s;
+    }
+    .action:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .action.secondary { color: #384761; background: #edf1f8; }
+    .action:disabled { cursor: not-allowed; opacity: .48; }
+    .restart { width: 100%; margin-top: 9px; }
+    .status {
+      min-height: 48px;
+      margin: 14px 0 0;
+      padding: 10px 11px;
+      border-radius: 10px;
+      color: #3a4b67;
+      background: #f4f6fb;
+      font-size: 13px;
+    }
+    .physics-note {
+      margin: 13px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .physics-note strong { color: #394b6a; }
+
+    @media (max-width: 820px) {
+      .layout { grid-template-columns: 1fr; }
+      .controls { padding: 17px; }
+      .object-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .object-choice { display: block; min-height: 58px; }
+      .choice-state { display: block; margin-top: 2px; }
+    }
+    @media (max-width: 520px) {
+      body { padding: 20px 11px 26px; }
+      .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .stat { min-height: 67px; padding: 10px 12px; }
+      .stat-value { font-size: 19px; }
+      .object-list { grid-template-columns: 1fr; }
+      .object-choice { display: flex; min-height: 42px; }
+      .choice-state { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="heading">
+      <p class="eyebrow">A little physics playground</p>
+      <h1>Balloon Lift Lab</h1>
+      <p class="subtitle">Give each object just enough lift to reach its marked height.</p>
+    </header>
+
+    <section class="dashboard" aria-label="Game stats">
+      <div class="stat"><span class="stat-label">Score</span><span class="stat-value" id="score">0</span></div>
+      <div class="stat"><span class="stat-label">Balloons on selected object</span><span class="stat-value" id="balloon-count">0 <small>/ 6</small></span></div>
+      <div class="stat"><span class="stat-label">Selected object height</span><span class="stat-value" id="height">0.0 <small>m</small></span></div>
+      <div class="stat"><span class="stat-label">Time left</span><span class="stat-value" id="timer">100 <small>s</small></span></div>
+    </section>
+
+    <section class="layout" aria-label="Balloon lift game">
+      <div class="game-frame">
+        <canvas id="game" width="960" height="560" aria-label="Game scene. Click an object to select it."></canvas>
+      </div>
+      <aside class="controls">
+        <h2>Choose an object</h2>
+        <p class="help">Click a card or an object in the scene.</p>
+        <div class="object-list" id="object-list"></div>
+        <div class="button-row">
+          <button class="action" id="add-balloon" type="button">+ Balloon</button>
+          <button class="action secondary" id="remove-balloon" type="button">− Balloon</button>
+        </div>
+        <button class="action secondary restart" id="restart" type="button">Start over</button>
+        <p class="status" id="status" aria-live="polite">Add balloons to lift an object. Reach all three target markers before time runs out.</p>
+        <p class="physics-note"><strong>Physics tip:</strong> Gravity pulls down; each balloon adds an upward force. Heavier objects need more lift.</p>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const floorY = 500;
+      const maxBalloons = 6;
+      const gravity = 190;
+      const liftPerBalloon = 82;
+      const objectSpecs = [
+        { name: "Paper plane", kind: "plane", mass: 1.05, targetHeight: 2.4, x: 190, color: "#ffc857", size: 54 },
+        { name: "Gift box", kind: "box", mass: 1.65, targetHeight: 3.8, x: 480, color: "#ff7485", size: 62 },
+        { name: "Little star", kind: "star", mass: 0.9, targetHeight: 5.2, x: 770, color: "#9b8cff", size: 54 }
+      ];
+      const colors = ["#ff758f", "#ffbd4a", "#55c7b5", "#6d91ff", "#bf83ef", "#ff8c56"];
+      const ui = {
+        score: document.getElementById("score"),
+        balloonCount: document.getElementById("balloon-count"),
+        height: document.getElementById("height"),
+        timer: document.getElementById("timer"),
+        status: document.getElementById("status"),
+        list: document.getElementById("object-list"),
+        add: document.getElementById("add-balloon"),
+        remove: document.getElementById("remove-balloon")
+      };
+
+      let objects;
+      let selectedIndex = 0;
+      let score = 0;
+      let timeLeft = 100;
+      let gameState = "playing";
+      let previousTime = 0;
+
+      function resetGame() {
+        objects = objectSpecs.map((spec, index) => ({
+          ...spec,
+          y: floorY - spec.size / 2,
+          vy: 0,
+          balloons: 0,
+          complete: false,
+          wobble: index * 1.7
+        }));
+        selectedIndex = 0;
+        score = 0;
+        timeLeft = 100;
+        gameState = "playing";
+        ui.status.textContent = "Add balloons to lift an object. Reach all three target markers before time runs out.";
+        updateUI();
+      }
+
+      function currentObject() {
+        return objects[selectedIndex];
+      }
+
+      function objectHeight(object) {
+        return Math.max(0, (floorY - (object.y + object.size / 2)) / 50);
+      }
+
+      function updateUI() {
+        const selected = currentObject();
+        ui.score.textContent = String(score);
+        ui.balloonCount.innerHTML = `${selected.balloons} <small>/ ${maxBalloons}</small>`;
+        ui.height.innerHTML = `${objectHeight(selected).toFixed(1)} <small>m</small>`;
+        ui.timer.innerHTML = `${Math.ceil(timeLeft)} <small>s</small>`;
+        ui.add.disabled = gameState !== "playing" || selected.complete || selected.balloons >= maxBalloons;
+        ui.remove.disabled = gameState !== "playing" || selected.complete || selected.balloons <= 0;
+        for (const button of ui.list.querySelectorAll(".object-choice")) {
+          const index = Number(button.dataset.index);
+          const object = objects[index];
+          button.setAttribute("aria-pressed", String(index === selectedIndex));
+          button.disabled = gameState !== "playing" || object.complete;
+          button.querySelector(".choice-state").textContent = object.complete ? "Reached ✓" : `${object.balloons} balloons`;
+        }
+      }
+
+      function buildObjectChoices() {
+        ui.list.replaceChildren();
+        objectSpecs.forEach((spec, index) => {
+          const button = document.createElement("button");
+          button.className = "object-choice";
+          button.type = "button";
+          button.dataset.index = String(index);
+          button.setAttribute("aria-pressed", String(index === selectedIndex));
+          button.innerHTML = `<span class="choice-name">${spec.name}</span><span class="choice-state">0 balloons</span>`;
+          button.addEventListener("click", () => {
+            if (gameState !== "playing" || objects[index].complete) return;
+            selectedIndex = index;
+            updateUI();
+          });
+          ui.list.append(button);
+        });
+      }
+
+      function addBalloon() {
+        const object = currentObject();
+        if (gameState !== "playing" || object.complete || object.balloons >= maxBalloons) return;
+        object.balloons += 1;
+        updateUI();
+      }
+
+      function removeBalloon() {
+        const object = currentObject();
+        if (gameState !== "playing" || object.complete || object.balloons <= 0) return;
+        object.balloons -= 1;
+        updateUI();
+      }
+
+      function spriteCollision(a, b) {
+        const halfA = a.size / 2;
+        const halfB = b.size / 2;
+        return Math.abs(a.x - b.x) < halfA + halfB && Math.abs(a.y - b.y) < halfA + halfB;
+      }
+
+      function updatePhysics(dt) {
+        if (gameState !== "playing") return;
+        timeLeft = Math.max(0, timeLeft - dt);
+
+        for (const object of objects) {
+          if (object.complete) continue;
+          const acceleration = gravity - object.balloons * liftPerBalloon / object.mass;
+          object.vy = Math.max(-260, Math.min(290, object.vy + acceleration * dt));
+          object.vy *= Math.exp(-0.85 * dt);
+          object.y += object.vy * dt;
+
+          const floorLimit = floorY - object.size / 2;
+          if (object.y > floorLimit) {
+            object.y = floorLimit;
+            object.vy = Math.min(0, -object.vy * 0.12);
+            if (Math.abs(object.vy) < 8) object.vy = 0;
+          }
+
+          const targetY = floorY - object.targetHeight * 50 - object.size / 2;
+          if (object.y <= targetY) {
+            object.y = targetY;
+            object.vy = 0;
+            object.complete = true;
+            score += 100 + Math.round(object.targetHeight * 10) + Math.ceil(timeLeft);
+            ui.status.textContent = `${object.name} reached ${object.targetHeight.toFixed(1)} m! Select another object and keep going.`;
+          }
+        }
+
+        // Separate overlapping object sprites so they visibly interact instead of passing through.
+        for (let i = 0; i < objects.length; i += 1) {
+          for (let j = i + 1; j < objects.length; j += 1) {
+            const a = objects[i];
+            const b = objects[j];
+            if (a.complete || b.complete || !spriteCollision(a, b)) continue;
+            const overlap = (a.size + b.size) / 2 - Math.abs(a.x - b.x);
+            const direction = a.x <= b.x ? -1 : 1;
+            a.x += direction * overlap / 2;
+            b.x -= direction * overlap / 2;
+            a.x = Math.max(60, Math.min(900, a.x));
+            b.x = Math.max(60, Math.min(900, b.x));
+            const sharedVelocity = (a.vy + b.vy) / 2;
+            a.vy = sharedVelocity * 0.65;
+            b.vy = sharedVelocity * 0.65;
+          }
+        }
+
+        if (objects.every(object => object.complete)) {
+          gameState = "won";
+          ui.status.textContent = `All targets reached! Great balancing — final score ${score}.`;
+        } else if (timeLeft <= 0) {
+          gameState = "lost";
+          ui.status.textContent = "Time's up! Try changing balloon counts to balance lift and gravity.";
+        }
+        updateUI();
+      }
+
+      function roundedRect(x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, width, height, radius);
+      }
+
+      function drawBackground() {
+        const sky = ctx.createLinearGradient(0, 0, 0, floorY);
+        sky.addColorStop(0, "#eaf4ff");
+        sky.addColorStop(1, "#f7fbff");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#fff";
+        ctx.globalAlpha = 0.7;
+        for (const cloud of [{ x: 105, y: 92 }, { x: 425, y: 56 }, { x: 733, y: 112 }]) {
+          ctx.beginPath();
+          ctx.ellipse(cloud.x, cloud.y, 37, 10, 0, 0, Math.PI * 2);
+          ctx.ellipse(cloud.x - 15, cloud.y - 5, 15, 11, 0, 0, Math.PI * 2);
+          ctx.ellipse(cloud.x + 7, cloud.y - 8, 19, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = "#e7f2e7";
+        ctx.beginPath();
+        ctx.moveTo(0, 440);
+        ctx.quadraticCurveTo(180, 388, 360, 442);
+        ctx.quadraticCurveTo(600, 390, 790, 442);
+        ctx.quadraticCurveTo(890, 410, 960, 431);
+        ctx.lineTo(960, floorY);
+        ctx.lineTo(0, floorY);
+        ctx.fill();
+        ctx.fillStyle = "#8bcf9c";
+        ctx.fillRect(0, floorY, canvas.width, canvas.height - floorY);
+        ctx.fillStyle = "#70bd85";
+        ctx.fillRect(0, floorY, canvas.width, 7);
+        ctx.fillStyle = "#fff";
+        ctx.font = "700 12px system-ui, sans-serif";
+        ctx.fillText("GROUND", 22, 532);
+      }
+
+      function drawTarget(object) {
+        const targetY = floorY - object.targetHeight * 50 - object.size / 2;
+        const x = object.x;
+        ctx.save();
+        ctx.strokeStyle = object.complete ? "#45ad75" : "#7f96b5";
+        ctx.lineWidth = 2;
+        ctx.setLineDash(object.complete ? [] : [5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(x - 76, targetY);
+        ctx.lineTo(x + 76, targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = object.complete ? "#e5f7eb" : "#fff";
+        ctx.strokeStyle = object.complete ? "#45ad75" : "#9aabc2";
+        ctx.lineWidth = 1.5;
+        roundedRect(x + 30, targetY - 26, 91, 23, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = object.complete ? "#278653" : "#536681";
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(object.complete ? "TARGET ✓" : `${object.targetHeight.toFixed(1)} m target`, x + 75, targetY - 11);
+        ctx.restore();
+      }
+
+      function drawBalloon(x, y, color, index, time) {
+        const sway = Math.sin(time * 2.4 + index * 1.8) * 4;
+        const bx = x + sway;
+        ctx.strokeStyle = "#7889a1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 15);
+        ctx.quadraticCurveTo(x + sway * 0.3, y + 22, x, y + 30);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(bx, y, 11, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(bx - 3, y + 14);
+        ctx.lineTo(bx + 3, y + 14);
+        ctx.lineTo(bx, y + 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff75";
+        ctx.beginPath();
+        ctx.ellipse(bx - 4, y - 5, 2, 4, -.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawObject(object, index, time) {
+        const isSelected = index === selectedIndex && gameState === "playing";
+        const balloonRows = Math.ceil(object.balloons / 4);
+        for (let i = 0; i < object.balloons; i += 1) {
+          const col = i % 4;
+          const row = Math.floor(i / 4);
+          const spread = Math.min(42, object.balloons * 9);
+          const bx = object.x + (col - (Math.min(object.balloons, 4) - 1) / 2) * (spread / Math.max(1, Math.min(object.balloons, 4) - 1));
+          drawBalloon(bx, object.y - object.size / 2 - 27 - row * 28, colors[i % colors.length], i + index * 3, time);
+        }
+
+        ctx.save();
+        ctx.translate(object.x, object.y);
+        if (isSelected) {
+          ctx.fillStyle = "#4268ef16";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, object.size * .9, object.size * .72, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.shadowColor = "#1a2e4a20";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 5;
+
+        if (object.kind === "box") {
+          ctx.fillStyle = object.color;
+          roundedRect(-object.size / 2, -object.size / 2, object.size, object.size, 10);
+          ctx.fill();
+          ctx.shadowColor = "transparent";
+          ctx.fillStyle = "#ffffffaa";
+          ctx.fillRect(-5, -object.size / 2, 10, object.size);
+          ctx.fillRect(-object.size / 2, -5, object.size, 10);
+          ctx.fillStyle = "#fff";
+          ctx.font = "700 17px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("★", 0, 1);
+        } else if (object.kind === "plane") {
+          ctx.fillStyle = object.color;
+          ctx.beginPath();
+          ctx.moveTo(-object.size / 2, 10);
+          ctx.lineTo(object.size / 2, -13);
+          ctx.lineTo(9, 2);
+          ctx.lineTo(1, 23);
+          ctx.lineTo(-7, 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#d99b2b";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-7, 7);
+          ctx.lineTo(object.size / 2, -13);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = object.color;
+          ctx.beginPath();
+          for (let i = 0; i < 10; i += 1) {
+            const radius = i % 2 === 0 ? object.size / 2 : object.size / 4.3;
+            const angle = -Math.PI / 2 + i * Math.PI / 5;
+            const px = Math.cos(angle) * radius;
+            const py = Math.sin(angle) * radius;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.shadowColor = "transparent";
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(-7, -3, 2, 0, Math.PI * 2);
+          ctx.arc(7, -3, 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 3, 6, .2, Math.PI - .2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (isSelected) {
+          ctx.strokeStyle = "#4268ef";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(object.x, object.y, object.size * .62, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = "#34445e";
+        ctx.font = "700 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(object.name, object.x, Math.min(floorY - 8, object.y + object.size / 2 + 19));
+      }
+
+      function draw(time) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawBackground();
+        for (const object of objects) drawTarget(object);
+        objects.forEach((object, index) => drawObject(object, index, time));
+      }
+
+      function frame(timestamp) {
+        const now = timestamp / 1000;
+        const dt = previousTime === 0 ? 0 : Math.min(.04, now - previousTime);
+        previousTime = now;
+        updatePhysics(dt);
+        draw(now);
+        requestAnimationFrame(frame);
+      }
+
+      canvas.addEventListener("click", event => {
+        if (gameState !== "playing") return;
+        const rect = canvas.getBoundingClientRect();
+        const x = (event.clientX - rect.left) * canvas.width / rect.width;
+        const y = (event.clientY - rect.top) * canvas.height / rect.height;
+        for (let index = objects.length - 1; index >= 0; index -= 1) {
+          const object = objects[index];
+          if (object.complete) continue;
+          const half = object.size / 2 + 14;
+          if (Math.abs(x - object.x) <= half && Math.abs(y - object.y) <= half) {
+            selectedIndex = index;
+            updateUI();
+            break;
+          }
+        }
+      });
+
+      ui.add.addEventListener("click", addBalloon);
+      ui.remove.addEventListener("click", removeBalloon);
+      document.getElementById("restart").addEventListener("click", () => {
+        resetGame();
+        previousTime = 0;
+      });
+      window.addEventListener("keydown", event => {
+        if (event.code === "Space" && !event.repeat) {
+          event.preventDefault();
+          addBalloon();
+        } else if (event.code === "Backspace" && !event.repeat) {
+          event.preventDefault();
+          removeBalloon();
+        }
+      });
+
+      buildObjectChoices();
+      resetGame();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
